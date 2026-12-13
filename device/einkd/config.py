@@ -26,7 +26,7 @@ class CloudConfig:
     # Convex HTTP actions URL (*.convex.site), which serves POST /device/checkin.
     base_url: str = "https://canny-marten-581.convex.site"
     # The website people use; links and QR codes on the screen point here.
-    website_url: str = "https://eink-opal.vercel.app"
+    website_url: str = "https://sharedwhiteboard.kihaahn.com"
     checkin_interval_s: float = 60.0
     timeout_s: float = 10.0
 

@@ -7,7 +7,7 @@ state_dir = "/var/lib/einkd"
 
 [cloud]
 base_url = "https://canny-marten-581.convex.site"   # Convex HTTP actions (POST /device/checkin)
-website_url = "https://eink-opal.vercel.app"        # links + QR codes on the screen
+website_url = "https://sharedwhiteboard.kihaahn.com" # links + QR codes on the screen
 checkin_interval_s = 60
 
 [wifi]

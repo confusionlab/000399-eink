@@ -2,7 +2,7 @@
 
 React + TypeScript + Tailwind (Vite), with a Convex backend. Hosted on Vercel.
 
-- Production: https://eink-opal.vercel.app
+- Production: https://sharedwhiteboard.kihaahn.com
 - Convex production: `canny-marten-581` (HTTP endpoints at https://canny-marten-581.convex.site)
 - Convex dev: `decisive-dachshund-135`
 
