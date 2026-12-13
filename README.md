@@ -1,8 +1,8 @@
-Shared Whiteboard
+# Shared Whiteboard
 
 My final project is a pair of little color e-ink frames, one on my desk in New York and one on my brother's desk in Jeju, that always show the same shared drawing, so whatever either of us draws on our iPad shows up on both frames.
 
-Project summary
+# Project summary
 
 This is a really small, really personal project. I have a nine-year-old brother, and we grew up in an artist family, so drawing has always been our thing. I used to carry this tiny sketchbook in my pocket, and wherever we were, in the back of a taxi, waiting in line, whatever, we'd just pass it back and forth and draw. Then I moved to New York and he moved to Jeju Island, and my parents told me he kind of stopped drawing after I left. That made me sad.
 
@@ -12,7 +12,7 @@ What I made is basically one shared whiteboard that lives on two desks. Each of 
 
 The goal was really two things. First, I wanted him to feel connected to me and to remember me, because a year is a really long time when you're nine. A physical object sitting on his desk is way easier for a kid to connect with than another app. Second, I wanted him to start drawing again, to feel creative and like he has somewhere to put his ideas. It's an audience of one, really two, just me and him.
 
-Process
+# Process
 
 I started with the software, because that's the part I was most comfortable with. Putting together a simple React drawing page and connecting it to Convex was actually pretty smooth, since Convex has live syncing built in, so I didn't have to build any real-time stuff myself. Deploying on Vercel was easy too.
 
@@ -22,16 +22,15 @@ Wi-Fi setup was another tricky part. I didn't want to have to plug the Pi into a
 
 The biggest struggle by far was 3D printing the frame. I'd never done it before, so it was a lot of learning from scratch: modeling it, getting the measurements right so the screen and the Pi actually fit, and reprinting when things came out wrong. It was frustrating at times, but it was also the part I'm proudest of because I learned a completely new skill.
 
-Play Testing
+# Play Testing
 
 I play tested it with a friend. They told me the whole experience felt pretty intuitive, which was great to hear, but they asked for an undo button. So I added one. That turned out to be a bigger change than it sounds, because to undo I needed to store each stroke as its own separate snapshot, and that meant redesigning the architecture. Claude helped me work through that redesign too.
 
+# Code references
 
-Code references
+Pimoroni's Inky library and its "Getting Started with Inky Impression" guide, which shows how to attach the display to the Pi, install the Inky Python library, and run its examples: [https://learn.pimoroni.com/article/getting-started-with-inky-impression](https://learn.pimoroni.com/article/getting-started-with-inky-impression)
 
-Pimoroni's Inky library and its "Getting Started with Inky Impression" guide, which shows how to attach the display to the Pi, install the Inky Python library, and run its examples: https://learn.pimoroni.com/article/getting-started-with-inky-impression
-
-Pimoroni's Inky library on GitHub: https://github.com/pimoroni/inky
+Pimoroni's Inky library on GitHub: [https://github.com/pimoroni/inky](https://github.com/pimoroni/inky)
 
 React documentation for building the drawing page
 
@@ -41,8 +40,9 @@ Convex docs and quickstart tutorials for the backend and real-time sync
 
 Claude, for the QR code Wi-Fi relay and the undo/snapshot redesign
 
-Drawing Code
+# Drawing Code
 
+```
 let strokes = []   // finished strokes, kept so undo can redraw
 let current = null // the stroke being drawn
 let tool = 'pen'
@@ -94,9 +94,11 @@ function keyPressed() {
   if (key === 'e') tool = tool === 'pen' ? 'eraser' : 'pen'
   if (key === 's') saveCanvas('drawing', 'png')
 }
+```
 
-Syncing Code
+# Syncing Code
 
+```
 const blob = await exportPng(items, drawingRef.current?.canvas() ?? null)
 const uploadUrl = await generateUploadUrl({ passcode })
 const res = await fetch(uploadUrl, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob })
@@ -115,7 +117,8 @@ export const latest = query({
     return post && { id: post._id, createdAt: post._creationTime };
   },
 });
+```
 
-Next steps
+# Next steps
 
 If I had more time, I'd make the frame smaller and cleaner, probably by switching to a Pi Zero once I can actually find one. I'd love to add a little notification, like a soft light or sound, so he knows when something new was drawn. I'd also want to save all our drawings into some kind of shared gallery, so we end up with a collection of everything we made together while we were apart. And of course, the real next step is actually getting it into my brother's hands and testing it with him.
