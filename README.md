@@ -1,202 +1,121 @@
-# 000399-eink
-eink · Project Manager UUID: 0318B5E2-FBD9-45F9-A747-8E54F972844B
+Shared Whiteboard
 
-A drawing website (https://eink-opal.vercel.app, source in [`web/`](web/README.md))
-posts 600 × 400 images to Convex. Each Raspberry Pi runs `scripts/eink-frame.py`,
-which shows the newest post on its Inky Impression.
+My final project is a pair of little color e-ink frames, one on my desk in New York and one on my brother's desk in Jeju, that always show the same shared drawing, so whatever either of us draws on our iPad shows up on both frames.
 
-## Wi‑Fi setup without a screen or keyboard
+Project summary
 
-Each Pi also runs `device/einkd`. A frame with no internet shows only a QR code
-and **Connect to Wi‑Fi** on its panel.
+This is a really small, really personal project. I have a nine-year-old brother, and we grew up in an artist family, so drawing has always been our thing. I used to carry this tiny sketchbook in my pocket, and wherever we were, in the back of a taxi, waiting in line, whatever, we'd just pass it back and forth and draw. Then I moved to New York and he moved to Jeju Island, and my parents told me he kind of stopped drawing after I left. That made me sad.
 
-- **Any phone:** scan the QR code with the camera. The phone joins the frame's
-  own hotspot (`Frame-7F3A`), and a setup page opens by itself. Pick your Wi‑Fi,
-  type the password, done. The frame joins, is added to the site automatically,
-  and shows the newest drawing.
-- **Hotel/café Wi‑Fi with a sign-in page:** the panel changes to a QR code and
-  **Sign in to Wi‑Fi**. Scan it and the network's own sign-in page opens on
-  your phone. Sign in there and the network lets **the frame** in. Expired
-  sessions (the next day) are handled the same way.
-- **Chrome/Edge (desktop, Android):** **Frames → Add frame → Connect with
-  Bluetooth** does the same without joining the hotspot.
-- Password, WPA3, WPA2-Enterprise (username + password) and hidden networks
-  all work.
+On top of that, the time difference makes it really hard to stay in touch. Daylight saving makes it even worse, and our schedules almost never line up for FaceTime. So I wanted something that doesn't need us to be awake at the same time. I can add to the drawing before I go to bed, he sees it when he wakes up, and whatever he adds is waiting for me in the morning.
 
-Once a frame is online and added, einkd hands the panel back to
-`eink-frame.py`, which redraws the newest post. The two programs coordinate
-through `/run/einkd/`, so they never refresh the panel at the same time. Design,
-protocol and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+What I made is basically one shared whiteboard that lives on two desks. Each of us has a small 3D-printed frame with a color e-ink screen inside it, run by a Raspberry Pi. We draw on our own iPads through a simple web app, and both frames are always synced, so they're always showing the same board. I went with color e-ink on purpose, because he loves drawing in color, and e-ink just feels calm, more like paper sitting on a desk than another glowing screen. The web app is built with React, Convex handles the backend and the live syncing, and it's all hosted on Vercel.
 
-Install on a Pi that already has the Inky set up (`scripts/enable-inky.sh`):
+The goal was really two things. First, I wanted him to feel connected to me and to remember me, because a year is a really long time when you're nine. A physical object sitting on his desk is way easier for a kid to connect with than another app. Second, I wanted him to start drawing again, to feel creative and like he has somewhere to put his ideas. It's an audience of one, really two, just me and him.
 
-```sh
-cd device
-sudo ./deploy/install.sh --country US     # defaults: production Convex + eink-opal.vercel.app, Inky panel
-journalctl -u einkd -f
-```
+Process
 
-### Automatic updates
+I started with the software, because that's the part I was most comfortable with. Putting together a simple React drawing page and connecting it to Convex was actually pretty smooth, since Convex has live syncing built in, so I didn't have to build any real-time stuff myself. Deploying on Vercel was easy too.
 
-Like the website on Vercel, the Pis follow `main`: a push reaches both within about
-5 minutes, with no commands. `eink-update.timer` (root) fetches `origin/main` into
-`/opt/eink/repo` with a read-only GitHub deploy key and applies only what changed:
-einkd, `eink-frame.py` and `requirements.txt`, and the updater itself. Website-only
-commits restart nothing. If a restarted service doesn't stay up, it rolls back and
-skips that commit until a newer one arrives. It waits while Wi‑Fi setup is on screen.
+The hardware was harder. I originally wanted to use a Raspberry Pi Zero because it's tiny, but they were sold out everywhere, so I switched to a B+, which is bigger and meant the frame had to be designed around it.
 
-```sh
-journalctl -u eink-update            # what was applied
-sudo systemctl start eink-update     # check now instead of waiting
-sudo /opt/eink/repo/device/deploy/update.sh --force   # re-apply the current commit
-```
+Wi-Fi setup was another tricky part. I didn't want to have to plug the Pi into an external KVM every time it needed to join a new network, especially since one of these is going all the way to Jeju. So I asked Claude to help me build a QR code to Wi-Fi credential relay, so the frame can get new Wi-Fi details from a QR code instead of needing a keyboard and monitor.
 
-One-time setup per Pi (see `device/deploy/setup-autoupdate.sh`): create a key with
-`ssh-keygen -t ed25519 -N "" -f ~/eink-deploy-key`, add `~/eink-deploy-key.pub` to
-the repo as a read-only deploy key (`gh repo deploy-key add`), then run
-`sudo device/deploy/setup-autoupdate.sh ~/eink-deploy-key`.
+The biggest struggle by far was 3D printing the frame. I'd never done it before, so it was a lot of learning from scratch: modeling it, getting the measurements right so the screen and the Pi actually fit, and reprinting when things came out wrong. It was frustrating at times, but it was also the part I'm proudest of because I learned a completely new skill.
 
-Anyone who can push to `main` can run code as root on the frames. Keep that in mind
-when granting push access.
+Play Testing
 
-Config: `/etc/einkd/config.toml` (see `device/config.example.toml`). To forget
-the Wi‑Fi networks einkd added and start setup again:
-`sudo /opt/einkd/venv/bin/python -m einkd reset -c /etc/einkd/config.toml && sudo systemctl restart einkd`.
-With automatic updates on, the updater also keeps `~/eink-frame/eink-frame.py`
-current, so nothing needs copying by hand.
+I play tested it with a friend. They told me the whole experience felt pretty intuitive, which was great to hear, but they asked for an undo button. So I added one. That turned out to be a bigger change than it sounds, because to undo I needed to store each stroke as its own separate snapshot, and that meant redesigning the architecture. Claude helped me work through that redesign too.
 
-The Pi 3B+'s single radio can run the hotspot and a Wi‑Fi connection only on the
-same channel, and the hotspot drops for a moment while the frame joins a network.
-That's fine for setup. A cheap USB Wi‑Fi adapter makes sign-in networks smoother,
-and einkd uses it for the hotspot automatically.
 
-### Try it without hardware
+Code references
 
-```sh
-cd web && npx convex dev          # or CONVEX_AGENT_MODE=anonymous npx convex dev for a local backend
-cd web && npm run dev             # http://localhost:5173 (passcode 0000 locally)
-cd device && python3 -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m einkd run -c config.dev.toml
-```
+Pimoroni's Inky library and its "Getting Started with Inky Impression" guide, which shows how to attach the display to the Pi, install the Inky Python library, and run its examples: https://learn.pimoroni.com/article/getting-started-with-inky-impression
 
-In **Frames → Add frame** choose **Use simulator** (shown on localhost).
-Simulated networks: `Home WiFi` (`password123`), `Coffee Shop Guest` (sign-in
-page; signs in after 25 s or `curl -X POST localhost:8080/dev/portal-login`),
-`Office` (`alice` / `hunter2`, Enterprise), `Lab (no internet)` (`labpass123`),
-and the hidden network `Secret Lab` (`hiddenpass`). The frame's own setup page
-is at http://localhost:8080. Its panel is at http://localhost:8080/dev/screen.png.
-`config.dev.toml` expects the local backend's HTTP actions at
-`http://127.0.0.1:3211`. Change `[cloud] base_url` for a cloud dev deployment.
+Pimoroni's Inky library on GitHub: https://github.com/pimoroni/inky
 
-Tests: `cd device && .venv/bin/python -m unittest discover -s tests -t .`
+React documentation for building the drawing page
 
-## Inky Impression on Raspberry Pi
+P5 reference for drawing pad
 
-Hardware host: Raspberry Pi 3 Model B+ (`kihaahn`). Its LAN address was
-`192.168.1.32` during setup; DHCP may change it.
+Convex docs and quickstart tutorials for the backend and real-time sync
 
-Verified on this Pi: Inky 2.6.0 detects an Inky Impression 4.0-inch Spectra 6
-(E640), 600 × 400 pixels. SPI and I²C are enabled. The first test returned
-without a Python error but produced no image. After reseating the GPIO header,
-the panel's BUSY signal responded during refresh and the user confirmed the
-display works. EEPROM detection alone does not verify the physical panel.
+Claude, for the QR code Wi-Fi relay and the undo/snapshot redesign
 
-Second host: `coralsong@coral.local`, another Raspberry Pi 3 Model B+, connected
-to Coral’s iPhone hotspot. The Mac must be able to reach that network for SSH.
-Inky 2.6.0 is installed in the same virtual environment, interfaces are enabled,
-and auto-detection reports a 4.0-inch Spectra 6 (E640), 600 × 400. The greeting
-test returned without an error; physical appearance is awaiting confirmation.
-During testing, Coral reported `get_throttled=0x50005` (active undervoltage and
-throttling), later `0x50000` (historical flags only). Check its power supply/cable
-if updates fail or the Pi becomes unstable.
+Drawing Code
 
-Use the [official Pimoroni library](https://github.com/pimoroni/inky).
-The scripts detect the display from its EEPROM rather than assuming a panel size.
+let strokes = []   // finished strokes, kept so undo can redraw
+let current = null // the stroke being drawn
+let tool = 'pen'
 
-On the Pi, from a copy of this repository:
+function setup() {
+  createCanvas(600, 400)
+  strokeCap(ROUND)
+  strokeJoin(ROUND)
+  noFill()
+}
 
-```sh
-python3 -m venv --system-site-packages ~/.virtualenvs/pimoroni
-PIP_CONFIG_FILE=/dev/null ~/.virtualenvs/pimoroni/bin/python -m pip install -r requirements.txt
-sudo bash scripts/enable-inky.sh
-sudo reboot
-```
+function draw() {
+  background(255)
+  for (const s of strokes) drawStroke(s)
+  if (current) drawStroke(current)
+}
 
-The configuration script backs up `/boot/firmware/config.txt`, enables I²C and
-SPI, and adds Pimoroni's `spi0-0cs` overlay. It does not reboot automatically.
-The Python environment uses Raspberry Pi OS's system packages without changing
-system Python. The pip configuration override uses PyPI directly if piwheels
-is unavailable.
+function drawStroke(s) {
+  if (s.tool === 'eraser') {
+    stroke(255)
+    strokeWeight(24)
+  } else {
+    stroke(s.color)
+    strokeWeight(4)
+  }
+  const pts = s.points
+  beginShape()
+  curveVertex(pts[0].x, pts[0].y) // repeat the ends so curveVertex draws them
+  for (const p of pts) curveVertex(p.x, p.y)
+  curveVertex(pts[pts.length - 1].x, pts[pts.length - 1].y)
+  endShape()
+}
 
-After reconnecting, detect the panel without changing its image:
+function mousePressed() {
+  current = { tool, color: '#000', points: [{ x: mouseX, y: mouseY }] }
+}
 
-```sh
-~/.virtualenvs/pimoroni/bin/python scripts/display-check.py
-```
+function mouseDragged() {
+  current?.points.push({ x: mouseX, y: mouseY })
+}
 
-Refresh the physical panel with a greeting and colour swatches:
+function mouseReleased() {
+  if (current) strokes.push(current)
+  current = null
+}
 
-```sh
-~/.virtualenvs/pimoroni/bin/python scripts/display-check.py --show
-```
+function keyPressed() {
+  if (key === 'z') strokes.pop()            // undo
+  if (key === 'e') tool = tool === 'pen' ? 'eraser' : 'pen'
+  if (key === 's') saveCanvas('drawing', 'png')
+}
 
-Wait for the refresh to finish. Successful driver execution needs a physical
-visual check to confirm the panel looks correct. No service or automatic refresh
-is installed.
+Syncing Code
 
-## Showing posted drawings
+const blob = await exportPng(items, drawingRef.current?.canvas() ?? null)
+const uploadUrl = await generateUploadUrl({ passcode })
+const res = await fetch(uploadUrl, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob })
+const { storageId } = await res.json()
+await createPost({ passcode, storageId })
 
-`scripts/eink-frame.py` shows the newest post from the production Convex
-deployment on the panel.
+// convex/posts.ts: newest post that isn't archived, which the Pis subscribe to
+export const latest = query({
+  args: {},
+  handler: async (ctx) => {
+    const post = await ctx.db
+      .query("posts")
+      .withIndex("by_archivedAt", (q) => q.eq("archivedAt", undefined))
+      .order("desc")
+      .first();
+    return post && { id: post._id, createdAt: post._creationTime };
+  },
+});
 
-It keeps one websocket subscription to the Convex query `posts:latest`. Convex
-sends a message only when a new post arrives, so a new drawing is noticed within
-about a second. Function calls and data stay near zero, well inside the free plan.
-A slow HTTP check runs every 10 minutes as a safety net. Each check is a
-conditional request that returns an empty `304` when nothing has changed. The PNG
-(typically 20–100 KB) is downloaded only for a new post. The ID of the image on
-the panel is saved in `~/.local/state/eink-frame/state.json`, so a restart does not
-download or refresh the same image again.
+Next steps
 
-Live updates need the `convex` package in the Inky environment (it is in
-`requirements.txt`). Without it, the program falls back to HTTP checks every 60
-seconds.
-
-Install the package on a Pi that is already set up:
-
-```sh
-PIP_CONFIG_FILE=/dev/null ~/.virtualenvs/pimoroni/bin/python -m pip install convex==0.8.1
-```
-
-Try it once without the panel, then once on the panel:
-
-```sh
-~/.virtualenvs/pimoroni/bin/python scripts/eink-frame.py --once --dry-run /tmp/latest.png
-~/.virtualenvs/pimoroni/bin/python scripts/eink-frame.py --once
-```
-
-Run it at boot as a systemd service. Optional arguments are the Convex site URL and
-the interval in seconds:
-
-```sh
-sudo bash scripts/install-frame-service.sh
-journalctl -u eink-frame -f
-```
-
-To show an image again, stop the service, delete the state file, and start the
-service.
-
-Installed on both Pis on 2026-11-22: the service is enabled and polls production.
-The repository is private, so the two scripts were copied to `~/eink-frame/` on
-each Pi instead of cloned. Copy them again after changing them.
-`kihaahn` refreshed its panel with a test post. `coralsong@coral.local` refreshed
-with the newest post. On Coral's hotspot the Pi was reachable only over IPv6,
-by `coral.local`.
-
-einkd was installed on both Pis on 2026-12-06 from `~/einkd-src/` (a copy of
-`device/`), and the updated `eink-frame.py` was copied to `~/eink-frame/`; the
-previous one is kept as `eink-frame.py.bak-20261206`. Both are on Raspberry Pi
-OS 13 (trixie). `kihaahn` is frame `235a1765` on Wi‑Fi; `coral` is frame
-`58845c26`, on Ethernet at the time. Both booted straight to `online` and were
-added under **Frames**. `convex==0.8.1` was installed in both Pimoroni environments,
-so `eink-frame` now gets live updates instead of polling. `sudo` asks for a password on both Pis, so installs and
-service restarts must be run by someone who knows it.
+If I had more time, I'd make the frame smaller and cleaner, probably by switching to a Pi Zero once I can actually find one. I'd love to add a little notification, like a soft light or sound, so he knows when something new was drawn. I'd also want to save all our drawings into some kind of shared gallery, so we end up with a collection of everything we made together while we were apart. And of course, the real next step is actually getting it into my brother's hands and testing it with him.
