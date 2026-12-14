@@ -38,23 +38,17 @@ export const create = mutation({
   },
 });
 
-/** History (newest first), or with archived: true the Archive (most recently archived first). */
 export const list = query({
-  args: { passcode: v.string(), archived: v.optional(v.boolean()), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { passcode, archived, paginationOpts }) => {
+  args: { passcode: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { passcode, paginationOpts }) => {
     requirePasscode(passcode);
-    const result = await ctx.db
-      .query("posts")
-      .withIndex("by_archivedAt", (q) => (archived ? q.gt("archivedAt", 0) : q.eq("archivedAt", undefined)))
-      .order("desc")
-      .paginate(paginationOpts);
+    const result = await ctx.db.query("posts").order("desc").paginate(paginationOpts);
     return {
       ...result,
       page: await Promise.all(
         result.page.map(async (post) => ({
           _id: post._id,
           _creationTime: post._creationTime,
-          archivedAt: post.archivedAt ?? null,
           url: await ctx.storage.getUrl(post.storageId),
         })),
       ),
@@ -62,33 +56,12 @@ export const list = query({
   },
 });
 
-export const archive = mutation({
-  args: { passcode: v.string(), id: v.id("posts") },
-  handler: async (ctx, { passcode, id }) => {
-    requirePasscode(passcode);
-    if (await ctx.db.get(id)) await ctx.db.patch(id, { archivedAt: Date.now() });
-  },
-});
-
-export const unarchive = mutation({
-  args: { passcode: v.string(), id: v.id("posts") },
-  handler: async (ctx, { passcode, id }) => {
-    requirePasscode(passcode);
-    if (await ctx.db.get(id)) await ctx.db.patch(id, { archivedAt: undefined });
-  },
-});
-
-// The newest post that isn't archived. Public (like GET /latest) so the Raspberry Pis
-// can subscribe to it over a websocket and hear about new posts immediately instead of
-// polling. Archiving the newest post puts the previous one back on the frames.
+// The newest post's ID. Public (like GET /latest) so the Raspberry Pis can subscribe
+// to it over a websocket and hear about new posts immediately instead of polling.
 export const latest = query({
   args: {},
   handler: async (ctx) => {
-    const post = await ctx.db
-      .query("posts")
-      .withIndex("by_archivedAt", (q) => q.eq("archivedAt", undefined))
-      .order("desc")
-      .first();
+    const post = await ctx.db.query("posts").order("desc").first();
     return post && { id: post._id, createdAt: post._creationTime };
   },
 });

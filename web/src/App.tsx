@@ -6,17 +6,6 @@ import { PasscodeGate } from './components/PasscodeGate'
 
 const STORAGE_KEY = 'eink-passcode'
 
-// /?setup opens Frames > Add frame (handy to bookmark or share).
-function readSetupLink(): boolean {
-  const params = new URLSearchParams(location.search)
-  if (!params.has('setup')) return false
-  params.delete('setup')
-  const rest = params.toString()
-  history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''))
-  return true
-}
-const setupLink = readSetupLink()
-
 export default function App() {
   const convex = useConvex()
   const [passcode, setPasscode] = useState<string | null>(null)
@@ -44,5 +33,5 @@ export default function App() {
       />
     )
   }
-  return <Editor passcode={passcode} openSetup={setupLink} />
+  return <Editor passcode={passcode} />
 }

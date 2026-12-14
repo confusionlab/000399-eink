@@ -77,7 +77,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Flatten white background + images/text + drawing layer into a CANVAS_WIDTH × CANVAS_HEIGHT PNG. */
-export async function exportPng(items: Item[], drawing: HTMLCanvasElement | null): Promise<Blob> {
+export async function exportPng(items: Item[], drawing: HTMLCanvasElement): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = CANVAS_WIDTH
   canvas.height = CANVAS_HEIGHT
@@ -101,7 +101,7 @@ export async function exportPng(items: Item[], drawing: HTMLCanvasElement | null
     }
   }
 
-  if (drawing) ctx.drawImage(drawing, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+  ctx.drawImage(drawing, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Export failed'))), 'image/png'),
   )

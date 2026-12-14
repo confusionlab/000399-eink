@@ -1,10 +1,9 @@
 import { useMutation } from 'convex/react'
-import { Eraser, History as HistoryIcon, ImagePlus, Loader2, Monitor, Pencil, Redo2, Send, Type, Undo2 } from 'lucide-react'
+import { Eraser, History as HistoryIcon, ImagePlus, Loader2, Pencil, Send, Type } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { api } from '../../convex/_generated/api'
 import { CANVAS_HEIGHT, CANVAS_WIDTH, exportPng, PALETTE, readImageFile, type Item } from '../lib/canvas'
-import { Devices } from './Devices'
-import { DrawingLayer, type DrawingHandle, type DrawingHistory, type Tool } from './DrawingLayer'
+import { DrawingLayer, type Tool } from './DrawingLayer'
 import { History } from './History'
 import { ItemsLayer } from './ItemsLayer'
 
@@ -12,7 +11,7 @@ type Mode = 'draw' | 'text' | 'image'
 const ASPECT = CANVAS_WIDTH / CANVAS_HEIGHT
 const DEFAULT_FONT_SIZE = 36
 
-export function Editor({ passcode, openSetup = false }: { passcode: string; openSetup?: boolean }) {
+export function Editor({ passcode }: { passcode: string }) {
   const [mode, setMode] = useState<Mode>('draw')
   const [tool, setTool] = useState<Tool>('pen')
   const [color, setColor] = useState<string>(PALETTE[0].value)
@@ -20,12 +19,10 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [devicesOpen, setDevicesOpen] = useState(openSetup)
   const [sending, setSending] = useState(false)
-  const [drawHistory, setDrawHistory] = useState<DrawingHistory>({ canUndo: false, canRedo: false })
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null)
 
-  const drawingRef = useRef<DrawingHandle>(null)
+  const drawingRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -53,16 +50,10 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
   }, [toast])
 
   // Delete / Backspace removes the selected image or text; Escape deselects.
-  // ⌘Z / Ctrl+Z undoes the last stroke; ⇧⌘Z / Ctrl+Y redoes it.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (editingId || historyOpen || devicesOpen) return
-      const key = e.key.toLowerCase()
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === 'z' || key === 'y')) {
-        e.preventDefault()
-        if (key === 'z' && !e.shiftKey) drawingRef.current?.undo()
-        else drawingRef.current?.redo()
-      } else if (selectedId && (e.key === 'Delete' || e.key === 'Backspace')) {
+      if (editingId || historyOpen) return
+      if (selectedId && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault()
         removeItem(selectedId)
       } else if (e.key === 'Escape') setSelectedId(null)
@@ -156,7 +147,7 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
     stopEditing()
     setSelectedId(null)
     try {
-      const blob = await exportPng(items, drawingRef.current?.canvas() ?? null)
+      const blob = await exportPng(items, drawingRef.current!)
       const uploadUrl = await generateUploadUrl({ passcode })
       const res = await fetch(uploadUrl, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob })
       if (!res.ok) throw new Error('Upload failed')
@@ -164,7 +155,8 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
       await createPost({ passcode, storageId })
       // Start fresh for the next post.
       setItems([])
-      drawingRef.current?.clear()
+      const canvas = drawingRef.current!
+      canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
       setToast({ text: 'Posted!' })
     } catch {
       setToast({ text: 'Could not send. Try again.', error: true })
@@ -196,14 +188,7 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
                 onEdit={finishEditing}
                 onDelete={removeItem}
               >
-                <DrawingLayer
-                  handleRef={drawingRef}
-                  active={mode === 'draw'}
-                  tool={tool}
-                  color={color}
-                  scale={scale}
-                  onHistoryChange={setDrawHistory}
-                />
+                <DrawingLayer canvasRef={drawingRef} active={mode === 'draw'} tool={tool} color={color} scale={scale} />
               </ItemsLayer>
             )}
           </div>
@@ -239,40 +224,17 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
         </div>
       )}
 
-      {/* Undo / redo for strokes: right center edge */}
-      {mode === 'draw' && (
-        <div className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col items-center gap-2 rounded-full bg-white p-2 shadow-lg sm:right-5">
-          <IconButton label="Undo" disabled={!drawHistory.canUndo} onClick={() => drawingRef.current?.undo()}>
-            <Undo2 className="size-4" />
-          </IconButton>
-          <IconButton label="Redo" disabled={!drawHistory.canRedo} onClick={() => drawingRef.current?.redo()}>
-            <Redo2 className="size-4" />
-          </IconButton>
-        </div>
-      )}
-
       {/* Bottom bar */}
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 p-4">
-        <div className="flex gap-2">
-          <button
-            type="button"
-            aria-label="History"
-            title="History"
-            onClick={() => setHistoryOpen(true)}
-            className="flex size-12 items-center justify-center rounded-full bg-white shadow-lg hover:bg-stone-50"
-          >
-            <HistoryIcon className="size-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Frames"
-            title="Frames"
-            onClick={() => setDevicesOpen(true)}
-            className="flex size-12 items-center justify-center rounded-full bg-white shadow-lg hover:bg-stone-50"
-          >
-            <Monitor className="size-5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="History"
+          title="History"
+          onClick={() => setHistoryOpen(true)}
+          className="flex size-12 items-center justify-center rounded-full bg-white shadow-lg hover:bg-stone-50"
+        >
+          <HistoryIcon className="size-5" />
+        </button>
 
         <div className="absolute left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-white p-1 shadow-lg">
           <ModeButton label="Draw" active={mode === 'draw'} onClick={() => chooseMode('draw')}>
@@ -321,7 +283,6 @@ export function Editor({ passcode, openSetup = false }: { passcode: string; open
       />
 
       {historyOpen && <History passcode={passcode} onClose={() => setHistoryOpen(false)} />}
-      {devicesOpen && <Devices passcode={passcode} startSetup={openSetup} onClose={() => setDevicesOpen(false)} />}
     </div>
   )
 }
@@ -343,18 +304,15 @@ function ModeButton({ label, active, onClick, children }: { label: string; activ
   )
 }
 
-type IconButtonProps = { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }
-
-function IconButton({ label, active, disabled, onClick, children }: IconButtonProps) {
+function IconButton({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       aria-pressed={active}
-      disabled={disabled}
       onClick={onClick}
-      className={`flex size-9 items-center justify-center rounded-full transition disabled:text-stone-300 disabled:hover:bg-transparent ${
+      className={`flex size-9 items-center justify-center rounded-full transition ${
         active ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'
       }`}
     >

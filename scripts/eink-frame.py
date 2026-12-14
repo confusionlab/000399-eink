@@ -13,15 +13,8 @@ new is posted.
 
 The PNG (roughly 20-100 KB) is downloaded only for a new post. The ID of the
 image on the panel is saved, so restarts don't re-download or re-refresh it.
-
-Wi-Fi setup (device/einkd) shares the panel: while /run/einkd/hold exists it is
-showing setup screens, so this program doesn't draw. When the file goes away the
-newest post is drawn again. Both programs flock() /run/einkd/panel.lock around a
-refresh.
 """
 import argparse
-import contextlib
-import fcntl
 import http.client
 import io
 import json
@@ -38,9 +31,6 @@ from PIL import Image
 
 DEFAULT_URL = 'https://canny-marten-581.convex.site'
 DEFAULT_STATE = Path.home() / '.local/state/eink-frame/state.json'
-DEFAULT_HOLD = Path('/run/einkd/hold')
-HOLD_POLL = 5  # seconds between checks for the hold file
-DEFAULT_LOCK = Path('/run/einkd/panel.lock')
 MAX_BACKOFF = 15 * 60
 TIMEOUT = 30
 
@@ -174,51 +164,10 @@ def fit(image, size):
     return canvas
 
 
-@contextlib.contextmanager
-def panel_lock(path):
-    """Exclusive use of the panel while refreshing. einkd creates the lock file; without it, no locking."""
-    try:
-        fd = os.open(path, os.O_RDWR)
-    except OSError:
-        yield
-        return
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        os.close(fd)
-
-
-def release_inky(display):
-    """Free the panel's GPIO lines and SPI device after a refresh.
-
-    Inky claims them on the first show() and otherwise keeps them until the process
-    exits, which locks the other program (einkd or eink-frame.py) out of the panel.
-    The next show() claims them again.
-    """
-    gpio = getattr(display, '_gpio', None)
-    if gpio is not None:
-        try:
-            gpio.release()
-        except Exception:
-            pass
-        display._gpio = None
-    spi = getattr(display, '_spi_bus', None)
-    if spi is not None:
-        try:
-            spi.close()
-        except Exception:
-            pass
-    if hasattr(display, '_gpio_setup'):
-        display._gpio_setup = False
-
-
 class Panel:
-    def __init__(self, saturation, dry_run_path, lock_path=DEFAULT_LOCK):
+    def __init__(self, saturation, dry_run_path):
         self.saturation = saturation
         self.dry_run_path = dry_run_path
-        self.lock_path = lock_path
         if dry_run_path:
             self.display, self.size = None, (600, 400)
         else:
@@ -233,12 +182,8 @@ class Panel:
             image.save(self.dry_run_path)
             log.info('Dry run: wrote %s', self.dry_run_path)
             return
-        with panel_lock(self.lock_path):
-            try:
-                self.display.set_image(image, saturation=self.saturation)
-                self.display.show()  # Blocks until the panel finishes refreshing.
-            finally:
-                release_inky(self.display)
+        self.display.set_image(image, saturation=self.saturation)
+        self.display.show()  # Blocks until the panel finishes refreshing.
 
 
 def live_updates_available():
@@ -261,15 +206,13 @@ def main():
     parser.add_argument('--state', type=Path, default=DEFAULT_STATE, help='where the shown image ID is remembered')
     parser.add_argument('--once', action='store_true', help='check once over HTTP and exit')
     parser.add_argument('--dry-run', metavar='PNG', help='save the image to this file instead of using the panel')
-    parser.add_argument('--hold-file', type=Path, default=Path(env('EINK_HOLD_FILE', DEFAULT_HOLD)), help='while this exists, Wi-Fi setup owns the panel')
-    parser.add_argument('--lock-file', type=Path, default=Path(env('EINK_LOCK_FILE', DEFAULT_LOCK)), help='flock()ed around panel refreshes')
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s', stream=sys.stdout)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     server = Server(args.url)
-    panel = Panel(args.saturation, args.dry_run, args.lock_file)
+    panel = Panel(args.saturation, args.dry_run)
     state = load_state(args.state)
     latest = Latest()
 
@@ -284,16 +227,7 @@ def main():
 
     failures = 0
     next_check = 0.0
-    redraw = False  # set after Wi-Fi setup drew over the post
     while True:
-        if args.hold_file.exists() and not args.dry_run:
-            if not redraw:
-                log.info('Wi-Fi setup is using the panel; waiting')
-            redraw = True
-            if args.once:
-                return 0
-            time.sleep(5)
-            continue
         try:
             if time.monotonic() >= next_check:
                 post_id, state['etag'] = server.latest_id(state.get('etag'))
@@ -301,13 +235,12 @@ def main():
                 next_check = time.monotonic() + check_every
             wanted = latest.get()
             latest.changed.clear()
-            if wanted and (wanted != state.get('id') or redraw):
+            if wanted and wanted != state.get('id'):
                 png = server.image(wanted)
-                log.info('%s image %s (%d bytes); refreshing panel', 'Redrawing' if redraw else 'New', wanted, len(png))
+                log.info('New image %s (%d bytes); refreshing panel', wanted, len(png))
                 panel.show(png)
                 state.update(id=wanted, shown_at=int(time.time()))
                 save_state(args.state, state)
-            redraw = redraw and not wanted
             failures = 0
         except Exception as exc:  # Keep running through network blips and server hiccups.
             failures += 1
@@ -320,9 +253,7 @@ def main():
         if args.once:
             return 0
         # Sleep until the next HTTP check, or wake as soon as live updates report a new post.
-        # Wake at least every HOLD_POLL seconds so Wi-Fi setup taking the panel is noticed
-        # (and the post is redrawn once setup lets go).
-        latest.changed.wait(min(HOLD_POLL, max(0.0, next_check - time.monotonic())))
+        latest.changed.wait(max(0.0, next_check - time.monotonic()))
 
 
 if __name__ == '__main__':

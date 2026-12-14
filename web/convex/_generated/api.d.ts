@@ -8,7 +8,6 @@
  * @module
  */
 
-import type * as devices from "../devices.js";
 import type * as http from "../http.js";
 import type * as passcode from "../passcode.js";
 import type * as posts from "../posts.js";
@@ -20,7 +19,6 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  devices: typeof devices;
   http: typeof http;
   passcode: typeof passcode;
   posts: typeof posts;
